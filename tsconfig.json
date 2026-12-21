@@ -1,0 +1,38 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compileOnSave": false,
+  "files": [],
+  "references": [
+    {
+      "path": "./apps/web"
+    },
+    {
+      "path": "./apps/studio"
+    },
+    {
+      "path": "./apps/business"
+    },
+    {
+      "path": "./api/gateway"
+    },
+    {
+      "path": "./services/auth"
+    },
+    {
+      "path": "./services/platform"
+    },
+    {
+      "path": "./services/tenant"
+    },
+    {
+      "path": "./services/media"
+    },
+    {
+      "path": "./packages/shared"
+    },
+    {
+      "path": "./packages/database"
+    },
+    
+  ]
+}

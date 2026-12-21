@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-ChildItem -LiteralPath \"C:\\\\Users\\\\Miracle\\\\Desktop\\\\mikrochop\\\\services\\\\tenant\" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $_.FullName })",
+      "PowerShell(Get-ChildItem -LiteralPath \"C:\\\\Users\\\\Miracle\\\\Desktop\\\\mikrochop\\\\api\\\\gateway\" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $_.FullName } | Sort-Object)",
+      "Bash(xargs grep -l \"SanitizedUser\")",
+      "Bash(xargs grep -l -i \"command\\\\|cmdk\\\\|⌘K\\\\|searchbar\\\\|search-bar\")",
+      "Bash(grep -n \"@layer base\\\\|html,\\\\|body {\" \"C:/Users/Miracle/Desktop/mikrochop/apps/web/src/app/globals.css\")",
+      "Bash(grep -n \"Document scrollbar\\\\|Thin, low\\\\|html {\" \"C:/Users/Miracle/Desktop/mikrochop/apps/web/src/app/globals.css\")",
+      "Bash(grep -n \"^// STEP 5\\\\|^// ════\\\\|^function CategoryStep\\\\|^}$\" \"C:/Users/Miracle/Desktop/mikrochop/apps/business/src/app/onboarding/page.tsx\")",
+      "Bash(grep -n \"^ X,\\\\|^ X$\\\\|<X\\\\|PanelLeft\\\\|SidebarToggle\" \"C:/Users/Miracle/Desktop/mikrochop/apps/business/src/app/dashboard/_components/sidebar.tsx\")",
+      "Bash(xargs grep -n \"orderNumber\\\\|order_number\")",
+      "Bash(Get-Content 'C:\\\\Users\\\\Miracle\\\\desktop\\\\mikrochop\\\\docker-compose.yml' -Raw)",
+      "PowerShell(head -30)"
+    ],
+    "additionalDirectories": [
+      "C:\\Users\\Miracle\\desktop\\mikrochop\\api\\gateway",
+      "C:\\Users\\Miracle\\desktop\\mikrochop"
+    ]
+  }
+}

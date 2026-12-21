@@ -1,0 +1,547 @@
+// ============================================================================
+// PLATFORM MODELS
+// Everything MikroChop the company owns and manages
+// ============================================================================
+
+// ── User ─────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String       @id @default(cuid())
+  // Email is optional — phone-first marketplace users may sign up with phone OTP
+  // only and add an email later. Email login simply skips users where it's null.
+  email        String?      @unique
+  username     String?      @unique
+  passwordHash String?      // null for OAuth users
+  firstName    String
+  lastName     String?
+  phone        String?      @unique
+  avatar       String?      // convenience URL — primary avatar image
+
+  provider      AuthProvider @default(LOCAL)
+  providerId    String?      // Google sub / Facebook id etc
+  emailVerified Boolean      @default(false)
+  phoneVerified Boolean      @default(false)
+
+  role   PlatformRole @default(USER)
+  status UserStatus   @default(ACTIVE)
+
+  lastLoginAt DateTime?
+  lastLoginIp String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // ── Platform relations ──
+  adminProfile     AdminProfile?
+  refreshTokens    RefreshToken[]
+  adminInvitesSent AdminInvite[]  @relation("InviteSender")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+
+  // ── Tenant relations (defined in tenant.prisma) ──
+  ownedTenants     Tenant[]         @relation("TenantOwner")
+  memberships      TenantMember[]
+  customerProfiles TenantCustomer[]
+  orders           Order[]
+  reviews          Review[]
+  addresses        Address[]
+
+  // ── User preferences ──
+  favorites              Favorite[]
+  paymentMethods         SavedPaymentMethod[]
+  notificationPreference NotificationPreference?
+
+  // ── Image relation ──
+  images Image[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+  @@index([status])
+  @@index([provider, providerId])
+}
+
+// ── Refresh Token ─────────────────────────────────────────────────────────────
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([userId, revokedAt])
+  @@index([userId, expiresAt])
+}
+
+// ── Address ───────────────────────────────────────────────────────────────────
+
+model Address {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label        String?  // "Home" | "Work" | "Other"
+  street       String
+  city         String
+  state        String?
+  country      String
+  postalCode   String?
+  latitude     Float?
+  longitude    Float?
+  instructions String?  // "Gate code 0421. Leave at door."
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ── Favorite ──────────────────────────────────────────────────────────────────
+// A user's saved places and dishes. One row per (user, item) — the item is
+// either a Tenant (place) or a Product (dish). Exactly one of tenantId /
+// productId is non-null, enforced at the application layer.
+
+model Favorite {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      FavoriteType
+
+  tenantId  String?  // set when type = PLACE
+  productId String?  // set when type = DISH
+
+  // Snapshot — keeps the favorite list usable even if the place/dish gets
+  // soft-deleted or the tenant goes offline. Refreshed on read when possible.
+  snapshotName  String?
+  snapshotImage String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, type, tenantId])
+  @@unique([userId, type, productId])
+  @@index([userId, type])
+  @@index([userId, createdAt])
+  @@index([tenantId])
+  @@index([productId])
+}
+
+// ── SavedPaymentMethod ────────────────────────────────────────────────────────
+// Tokenised payment instruments the user has saved for one-tap checkout.
+// We never store full card numbers — only the provider's authorization token
+// plus display metadata (brand, last4, expiry).
+//
+// Note: distinct from the `PaymentMethod` enum used by the `Payment` model,
+// which represents the *method type* on a single transaction.
+
+model SavedPaymentMethod {
+  id         String            @id @default(cuid())
+  userId     String
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  provider   String            // "paystack" | "flutterwave" | "stripe"
+  providerId String            // provider's authorization code / token
+  type       PaymentMethodType
+
+  // ── Card-specific ──
+  brand    String?  // "visa" | "mastercard" | "verve"
+  last4    String?  // "4242"
+  expMonth Int?
+  expYear  Int?
+
+  // ── Wallet / mobile money ──
+  walletLabel String?  // "MTN MoMo" | "Opay" | "Mikrochop balance"
+
+  // ── Bank transfer (saved virtual account) ──
+  bankName         String?
+  bankAccountLast4 String?
+
+  holderName String?
+  nickname   String?  // user-set label e.g. "Office card"
+
+  isDefault Boolean @default(false)
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, provider, providerId])
+  @@index([userId, isActive])
+  @@index([userId, isDefault])
+  @@index([userId, createdAt])
+}
+
+// ── NotificationPreference ────────────────────────────────────────────────────
+// One row per user. Stores per-topic-per-channel toggles and quiet hours.
+// topics is a Json map shaped as:
+//   { "orders": { push, email, sms }, "delivery": {...}, ... }
+
+model NotificationPreference {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  topics Json @default("{}")
+
+  quietHoursEnabled Boolean @default(false)
+  quietHoursStart   String? // "22:00"
+  quietHoursEnd     String? // "07:00"
+  quietHoursTz      String? // "Africa/Lagos"
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ── Admin Profile ─────────────────────────────────────────────────────────────
+// Only exists for users where role = ADMIN
+
+model AdminProfile {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  adminRole AdminRole
+  title     String?   // "Head of Support" | "Finance Lead"
+  isActive  Boolean   @default(true)
+  invitedBy String?   // userId of the Super Admin who invited them
+  joinedAt  DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([adminRole])
+  @@index([isActive])
+}
+
+// ── Admin Invite ──────────────────────────────────────────────────────────────
+// Super Admin sends an invite link — invitee sets password and account is created
+
+model AdminInvite {
+  id         String            @id @default(cuid())
+  email      String
+  adminRole  AdminRole
+  title      String?
+  token      String            @unique // sent in the invite email link
+  status     AdminInviteStatus @default(PENDING)
+  invitedBy  String            // userId of Super Admin
+  sender     User              @relation("InviteSender", fields: [invitedBy], references: [id])
+  expiresAt  DateTime          // 48 hours from creation
+  acceptedAt DateTime?
+  createdAt  DateTime          @default(now())
+
+  @@index([token])
+  @@index([email])
+  @@index([status])
+}
+
+// ── Tenant ────────────────────────────────────────────────────────────────────
+// Each food business on the platform
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique // used in storefront URL: slug.mikrochop.com
+  description String?
+
+  // Direct owner FK — fast lookup without joining TenantMember
+  ownerId String
+  owner   User   @relation("TenantOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  // Business info
+  businessType BusinessType @default(RESTAURANT)
+  email        String?      // business contact email
+  phone        String?
+  website      String?
+
+  // Location
+  street   String?
+  city     String?
+  state    String?
+  country  String @default("NG")
+  timezone String @default("Africa/Lagos")
+
+  // Branding
+  // These are convenience URLs for the primary branding images
+  // Full image management goes through the Image model
+  logo       String? // brand logo — shown in navbar, receipts, etc.
+  coverImage String? // storefront hero banner — what customers see first
+
+  // Config
+  currency String       @default("NGN")
+  status   TenantStatus @default(PENDING_SETUP)
+
+  // Order type toggles
+  enableDineIn   Boolean @default(true)
+  enableTakeaway Boolean @default(true)
+
+  // Operating hours — per-day open periods as JSON. Supports split shifts.
+  // Shape: { "mon": [{ "open": "09:00", "close": "22:00" }], "sun": [] }
+  // An empty array (or absent key) means closed that day.
+  openingHours Json?
+
+  // Order acceptance — lets a vendor pause NEW orders without editing hours
+  // (e.g. kitchen is overwhelmed). Independent of whether they're "open".
+  isAcceptingOrders Boolean @default(true)
+
+  // Minimum order subtotal required to checkout
+  minOrderAmount Decimal? @db.Decimal(10, 2)
+
+  // Fulfillment timing — typical kitchen prep time, drives order ETAs
+  avgPrepMinutes Int?
+
+  // Tax & charges — applied to order totals at checkout
+  taxRate           Float?   // percent, e.g. 7.5 for Nigerian VAT
+  serviceChargeRate Float?   // percent, e.g. 5 for a 5% service charge
+  packagingFee      Decimal? @db.Decimal(10, 2)
+
+  // Geo — for storefront map pin and delivery distance calculations
+  latitude  Float?
+  longitude Float?
+  landmark  String? // nearby landmark — NG addresses lean on these
+
+  // Social channels — WhatsApp ordering is the dominant channel for NG vendors
+  whatsapp  String?
+  instagram String?
+
+  // Storefront notice — short banner e.g. "Closed for Sallah", "Free delivery today"
+  announcement String?
+
+  // Compliance / invoicing
+  businessRegNumber String? // CAC registration number
+  taxId             String? // Tax Identification Number (TIN)
+
+  // ── Payments / payouts ──
+  // Which provider this tenant takes online payments through.
+  paymentProvider String? @default("paystack") // "paystack" | "flutterwave"
+  // Bank account that split settlements pay out to.
+  bankCode          String?
+  bankAccountNumber String?
+  bankAccountName   String?
+  // Provider subaccount codes — set once the bank account is registered; used
+  // to settle each order directly to the vendor (minus the platform fee).
+  paystackSubaccount    String?
+  flutterwaveSubaccount String?
+
+  // Review aggregation — denormalized, updated via background job
+  // avoids COUNT(*) on every dashboard load
+  avgRating    Float @default(0)
+  totalReviews Int   @default(0)
+
+  // Auto-increment counters for human-readable IDs
+  // always increment atomically: UPDATE tenant SET orderCounter = orderCounter + 1
+  orderCounter     Int      @default(0)
+  orderCounterDate DateTime @default(now()) // tracks which calendar day the counter is on — resets daily
+  receiptCounter   Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // ── Platform relations ──
+  supportTickets    SupportTicket[]
+  inquiries         Inquiry[]
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+  announcementReads TenantAnnouncementRead[]
+
+  // ── Tenant relations (defined in tenant.prisma) ──
+  members        TenantMember[]
+  invites        TenantInvite[]
+  customers      TenantCustomer[]
+  messages       TenantMessage[]
+  categories     Category[]
+  products       Product[]
+  ingredients    Ingredient[]
+  suppliers      Supplier[]
+  orders         Order[]
+  receipts       Receipt[]
+  tables         Table[]
+  reservations   Reservation[]
+  reviews        Review[]
+  expenses       TenantExpense[]
+  shifts         Shift[]
+  stockMovements StockMovement[]
+
+  // ── Image relation ──
+  images Image[]
+
+  @@index([slug])
+  @@index([ownerId])
+  @@index([status])
+  @@index([businessType])
+  @@index([city, country])
+}
+
+// ── Inquiry ───────────────────────────────────────────────────────────────────
+// Pre-sales contact from marketing site — no login required
+
+model Inquiry {
+  id     String        @id @default(cuid())
+  type   InquiryType
+  status InquiryStatus @default(NEW)
+
+  // Submitter info
+  name    String
+  email   String
+  phone   String?
+  company String?
+
+  subject String?
+  message String
+
+  // Optional tenant link — set when a customer messages a specific restaurant
+  tenantId String?
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  // Internal handling
+  assignedTo String?   // admin userId
+  response   String?   // written reply
+  resolvedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type])
+  @@index([status])
+  @@index([email])
+  @@index([tenantId])
+  @@index([assignedTo])
+  @@index([createdAt])
+}
+
+// ── Support Ticket ────────────────────────────────────────────────────────────
+// Post-onboarding support from existing tenants/users
+
+model SupportTicket {
+  id           String              @id @default(cuid())
+  ticketNumber String              @unique // "TKT-00042"
+
+  userId   String  // who raised it
+  tenantId String?
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  subject    String
+  status     SupportTicketStatus @default(OPEN)
+  priority   SupportPriority     @default(NORMAL)
+  category   String?             // "billing" | "technical" | "account" | "feature"
+
+  assignedTo String?   // admin userId
+
+  resolvedAt DateTime?
+  closedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages SupportMessage[]
+
+  @@index([userId])
+  @@index([tenantId])
+  @@index([status])
+  @@index([priority])
+  @@index([assignedTo])
+  @@index([createdAt])
+}
+
+model SupportMessage {
+  id         String        @id @default(cuid())
+  ticketId   String
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String        // userId — tenant owner or admin
+  body       String
+  isInternal Boolean       @default(false) // admin-only note, not shown to tenant
+  createdAt  DateTime      @default(now())
+
+  @@index([ticketId])
+  @@index([authorId])
+}
+
+// ── Announcement ──────────────────────────────────────────────────────────────
+// Platform pushes these into tenant dashboards
+
+model Announcement {
+  id     String             @id @default(cuid())
+  title  String
+  body   String
+  status AnnouncementStatus @default(DRAFT)
+  target AnnouncementTarget @default(ALL) // which plan tiers see it
+
+  publishAt DateTime? // null = publish immediately when set to ACTIVE
+  expiresAt DateTime? // null = never expires
+
+  createdBy String   // admin userId
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reads TenantAnnouncementRead[]
+
+  @@index([status])
+  @@index([target])
+  @@index([publishAt])
+}
+
+// Tracks which tenants have dismissed/read an announcement
+model TenantAnnouncementRead {
+  id             String       @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@unique([announcementId, tenantId])
+  @@index([announcementId])
+  @@index([tenantId])
+}
+
+// ── Audit Log ─────────────────────────────────────────────────────────────────
+// Full trail of all actions — both platform-level and tenant-level
+// tenantId = null means it was a platform-level action
+
+model AuditLog {
+  id       String      @id @default(cuid())
+  userId   String?
+  user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tenantId String?
+  tenant   Tenant?     @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  action   AuditAction
+  entity   String      // "Tenant" | "User" | "Subscription" | "Order" etc.
+  entityId String?     // the ID of the affected record
+  before   Json?       // snapshot before change
+  after    Json?       // snapshot after change
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime   @default(now())
+
+  @@index([userId])
+  @@index([tenantId])
+  @@index([entity, entityId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ── Notification ──────────────────────────────────────────────────────────────
+
+model Notification {
+  id       String           @id @default(cuid())
+  userId   String
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId String?
+  tenant   Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type     NotificationType
+  title    String
+  message  String
+  data     Json?            // extra payload e.g. { orderId: "xxx", amount: 5000 }
+  isRead   Boolean          @default(false)
+  readAt   DateTime?
+  createdAt DateTime        @default(now())
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@index([tenantId])
+}

@@ -1,0 +1,46 @@
+{
+  "name": "gateway",
+  "root": "api/gateway",
+  "sourceRoot": "api/gateway/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/api/gateway",
+        "main": "api/gateway/src/main.ts",
+        "tsConfig": "api/gateway/tsconfig.app.json"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm start:dev",
+        "cwd": "api/gateway"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm test",
+        "cwd": "api/gateway"
+      }
+    },
+    "test:unit": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm test:unit",
+        "cwd": "api/gateway"
+      }
+    },
+    "test:integration": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm test:integration",
+        "cwd": "api/gateway"
+      }
+    }
+  },
+  "tags": ["type:app", "scope:gateway"]
+}

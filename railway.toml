@@ -1,0 +1,12 @@
+[build]
+builder = "dockerfile"
+
+# Services are deployed individually on Railway.
+# Each NestJS service gets its own Railway service pointing to its Dockerfile.
+# See: docs/deployment.md for the full setup guide.
+
+[deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 60
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 3

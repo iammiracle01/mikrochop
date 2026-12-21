@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+dist
+**/dist
+.next
+**/.next
+.nx
+.git
+.gitignore
+.vscode
+*.log
+.env
+*.env
+.env.docker

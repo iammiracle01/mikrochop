@@ -1,0 +1,25 @@
+{
+  "name": "media",
+  "root": "services/media",
+  "sourceRoot": "services/media/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/services/media",
+        "main": "services/media/src/main.ts",
+        "tsConfig": "services/media/tsconfig.app.json"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm start:dev",
+        "cwd": "services/media"
+      }
+    }
+  },
+  "tags": ["type:app", "scope:media"]
+}

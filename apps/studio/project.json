@@ -1,0 +1,27 @@
+{
+  "name": "studio",
+  "root": "apps/studio",
+  "sourceRoot": "apps/studio/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/next:build",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/apps/studio"
+      }
+    },
+    "serve": {
+      "executor": "@nx/next:server",
+      "options": {
+        "buildTarget": "studio:build",
+        "dev": true,
+        "port": 3002
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  },
+  "tags": ["type:app", "scope:studio"]
+}

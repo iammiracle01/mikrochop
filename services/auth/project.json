@@ -1,0 +1,25 @@
+{
+  "name": "auth",
+  "root": "services/auth",
+  "sourceRoot": "services/auth/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/services/auth",
+        "main": "services/auth/src/main.ts",
+        "tsConfig": "services/auth/tsconfig.app.json"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm start:dev",
+        "cwd": "services/auth"
+      }
+    }
+  },
+  "tags": ["type:app", "scope:auth"]
+}

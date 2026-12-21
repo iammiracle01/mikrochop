@@ -1,0 +1,2354 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "MikroChop API Gateway",
+    "description": "## Overview\nMikroChop is a multi-tenant food business management platform.\n\n## Authentication Flow\n1. **Register** → POST /auth/register\n2. **Verify email** → POST /auth/verify-email\n3. **Login** → POST /auth/login → returns `accessToken` + sets `refresh_token` cookie\n4. **Authenticate** → `Authorization: Bearer <accessToken>`\n5. **Refresh** → POST /auth/refresh\n6. **Logout** → POST /auth/logout\n\n## Response Format\n```json\n{ \"status\": \"SUCCESS\", \"data\": { ... } }\n{ \"status\": \"ERROR\", \"error\": \"message\", \"code\": \"ERROR_CODE\" }\n```\n\n## Pagination\nList endpoints accept `page` and `limit` query params and return a `meta` object.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "MikroChop Support",
+      "email": "support@mikrochop.com",
+      "url": "https://mikrochop.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000/api",
+      "description": "Local Development"
+    },
+    {
+      "url": "https://api.mikrochop.com/api",
+      "description": "Production"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "access-token": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "JWT access token from POST /auth/login"
+      },
+      "refresh_token": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "refresh_token",
+        "description": "HTTP-only cookie set automatically on login"
+      }
+    },
+    "schemas": {
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "total":      { "type": "integer", "example": 100 },
+          "page":       { "type": "integer", "example": 1 },
+          "limit":      { "type": "integer", "example": 20 },
+          "totalPages": { "type": "integer", "example": 5 },
+          "hasNext":    { "type": "boolean", "example": true },
+          "hasPrev":    { "type": "boolean", "example": false }
+        }
+      },
+      "SanitizedUser": {
+        "type": "object",
+        "properties": {
+          "id":            { "type": "string", "example": "clx1234567890abcdef" },
+          "email":         { "type": "string", "example": "john@example.com" },
+          "username":      { "type": "string", "example": "johndoe", "nullable": true },
+          "firstName":     { "type": "string", "example": "John" },
+          "lastName":      { "type": "string", "example": "Doe" },
+          "phone":         { "type": "string", "example": "+2348012345678", "nullable": true },
+          "avatar":        { "type": "string", "example": "https://ik.imagekit.io/mikrochop/avatars/john.jpg", "nullable": true },
+          "role":          { "type": "string", "example": "USER", "enum": ["USER", "ADMIN"] },
+          "emailVerified": { "type": "boolean", "example": true },
+          "phoneVerified": { "type": "boolean", "example": false },
+          "status":        { "type": "string", "example": "ACTIVE" },
+          "provider":      { "type": "string", "example": "LOCAL" },
+          "createdAt":     { "type": "string", "format": "date-time", "example": "2025-01-15T10:30:00Z" },
+          "updatedAt":     { "type": "string", "format": "date-time", "example": "2025-06-10T14:20:00Z" }
+        }
+      },
+      "TenantSummary": {
+        "type": "object",
+        "properties": {
+          "id":           { "type": "string", "example": "clxtenant001abcdef" },
+          "name":         { "type": "string", "example": "Mama's Kitchen" },
+          "slug":         { "type": "string", "example": "mamas-kitchen" },
+          "businessType": { "type": "string", "example": "RESTAURANT" },
+          "status":       { "type": "string", "example": "ACTIVE" },
+          "plan":         { "type": "string", "example": "PROFESSIONAL" },
+          "logo":         { "type": "string", "example": "https://ik.imagekit.io/mikrochop/logos/mamas-kitchen.png", "nullable": true },
+          "city":         { "type": "string", "example": "Lagos" },
+          "country":      { "type": "string", "example": "NG" },
+          "avgRating":    { "type": "number", "example": 4.7 },
+          "totalReviews": { "type": "integer", "example": 142 },
+          "createdAt":    { "type": "string", "format": "date-time", "example": "2025-01-15T10:30:00Z" }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id":          { "type": "string", "example": "clxorder001abcdef" },
+          "tenantId":    { "type": "string", "example": "clxtenant001abcdef" },
+          "orderNumber": { "type": "string", "example": "ORD-00042" },
+          "source":      { "type": "string", "example": "POS" },
+          "type":        { "type": "string", "example": "DINE_IN" },
+          "status":      { "type": "string", "example": "CONFIRMED" },
+          "subtotal":    { "type": "number", "example": 14500 },
+          "tax":         { "type": "number", "example": 750 },
+          "discount":    { "type": "number", "example": 0 },
+          "deliveryFee": { "type": "number", "example": 0 },
+          "tip":         { "type": "number", "example": 500 },
+          "total":       { "type": "number", "example": 15750 },
+          "currency":    { "type": "string", "example": "NGN" },
+          "createdAt":   { "type": "string", "format": "date-time", "example": "2025-06-10T19:32:00Z" }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id":          { "type": "string", "example": "clxproduct001abcdef" },
+          "tenantId":    { "type": "string", "example": "clxtenant001abcdef" },
+          "name":        { "type": "string", "example": "Jollof Rice with Chicken" },
+          "slug":        { "type": "string", "example": "jollof-rice-with-chicken" },
+          "description": { "type": "string", "example": "Party-style jollof rice with grilled chicken, served with coleslaw" },
+          "price":       { "type": "number", "example": 3500 },
+          "status":      { "type": "string", "example": "ACTIVE" },
+          "isAvailable": { "type": "boolean", "example": true },
+          "isFeatured":  { "type": "boolean", "example": true },
+          "isHalal":     { "type": "boolean", "example": true },
+          "prepTime":    { "type": "integer", "example": 20 },
+          "calories":    { "type": "integer", "example": 650 }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "status":  { "type": "string", "example": "ERROR" },
+          "error":   { "type": "string", "example": "Invalid credentials" },
+          "code":    { "type": "string", "example": "INVALID_CREDENTIALS" }
+        }
+      },
+      "SuccessMessage": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Operation successful" }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Unauthorized — missing or invalid access token",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+            "example": { "status": "ERROR", "error": "Unauthorized", "code": "UNAUTHORIZED" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+            "example": { "status": "ERROR", "error": "Resource not found", "code": "NOT_FOUND" }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Validation error",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+            "example": { "status": "ERROR", "error": "Validation failed", "code": "VALIDATION_ERROR" }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    { "name": "Auth",                                   "description": "Authentication — register, login, OAuth, tokens" },
+    { "name": "User",                                   "description": "User profile, addresses and sessions" },
+    { "name": "Platform — Stats",                       "description": "Admin dashboard statistics" },
+    { "name": "Platform — Tenants",                     "description": "Admin tenant management" },
+    { "name": "Platform — Subscriptions",               "description": "Admin subscription management" },
+    { "name": "Platform — Team",                        "description": "Admin team management" },
+    { "name": "Platform — Tickets",                     "description": "Admin support ticket management" },
+    { "name": "Platform — Platform Expenses",           "description": "MikroChop internal expenses" },
+    { "name": "Platform — Announcements",               "description": "Platform announcements pushed to tenants" },
+    { "name": "Platform — Audit Logs",                  "description": "Full platform audit trail" },
+    { "name": "Platform — Users",                       "description": "Admin user management" },
+    { "name": "Inquiries",                              "description": "Public contact form and admin inquiry management" },
+    { "name": "Tenant — Onboarding",                   "description": "Tenant creation and slug availability" },
+    { "name": "Tenant — Profile",                       "description": "Tenant profile, branding and settings" },
+    { "name": "Tenant — Members",                       "description": "Staff management and invites" },
+    { "name": "Tenant — Customers",                     "description": "Customer CRM" },
+    { "name": "Tenant — Menu — Categories",             "description": "Menu category management" },
+    { "name": "Tenant — Menu — Products",               "description": "Product catalog management" },
+    { "name": "Tenant — Menu — Variants",               "description": "Product variant management" },
+    { "name": "Tenant — Inventory — Suppliers",         "description": "Supplier management" },
+    { "name": "Tenant — Inventory — Ingredients",       "description": "Ingredient and recipe management" },
+    { "name": "Tenant — Inventory — Stock Movements",   "description": "Stock movement tracking" },
+    { "name": "Tenant — Tables",                        "description": "Table management" },
+    { "name": "Tenant — Reservations",                  "description": "Reservation management and public booking" },
+    { "name": "Tenant — Orders",                        "description": "Order lifecycle management" },
+    { "name": "Tenant — Payments",                      "description": "Payment processing and refunds" },
+    { "name": "Tenant — Invoices",                      "description": "Invoice generation and management" },
+    { "name": "Tenant — Reviews",                       "description": "Customer review management" },
+    { "name": "Tenant — Shifts",                        "description": "Staff shift scheduling and clock in/out" },
+    { "name": "Tenant — Expenses",                      "description": "Tenant operating expense tracking" },
+    { "name": "Tenant — Support Tickets",               "description": "Tenant-facing support ticket system" },
+    { "name": "Tenant — Announcements",                 "description": "Platform announcements visible to tenant" },
+    { "name": "Notifications",                          "description": "In-app notification management" },
+    { "name": "Storefront (Public)",                    "description": "Public storefront endpoints — no auth required" },
+    { "name": "Media",                                  "description": "Image upload and management via ImageKit" }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register a new account",
+        "operationId": "register",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password", "firstName", "lastName"],
+                "properties": {
+                  "email":     { "type": "string", "format": "email" },
+                  "password":  { "type": "string", "minLength": 8 },
+                  "firstName": { "type": "string" },
+                  "lastName":  { "type": "string" },
+                  "username":  { "type": "string" },
+                  "phone":     { "type": "string" }
+                }
+              },
+              "examples": {
+                "full_registration": {
+                  "summary": "Full registration with all fields",
+                  "value": {
+                    "email":     "john@example.com",
+                    "password":  "SecurePass123!",
+                    "firstName": "John",
+                    "lastName":  "Doe",
+                    "username":  "johndoe",
+                    "phone":     "+2348012345678"
+                  }
+                },
+                "minimal": {
+                  "summary": "Minimal registration",
+                  "value": {
+                    "email":     "jane@example.com",
+                    "password":  "MyPassword99",
+                    "firstName": "Jane",
+                    "lastName":  "Doe"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registration successful",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status":  "SUCCESS",
+                  "message": "Registration successful. Please verify your email.",
+                  "user": {
+                    "id":            "clx1234567890abcdef",
+                    "email":         "john@example.com",
+                    "username":      "johndoe",
+                    "firstName":     "John",
+                    "lastName":      "Doe",
+                    "phone":         "+2348012345678",
+                    "avatar":        null,
+                    "role":          "USER",
+                    "emailVerified": false,
+                    "phoneVerified": false,
+                    "status":        "ACTIVE",
+                    "provider":      "LOCAL",
+                    "createdAt":     "2025-06-10T10:30:00Z",
+                    "updatedAt":     "2025-06-10T10:30:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "409": {
+            "description": "Email, username or phone already registered",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "email_exists":    { "value": { "statusCode": 409, "message": "Email already registered" } },
+                  "username_taken":  { "value": { "statusCode": 409, "message": "Username is already taken" } },
+                  "phone_exists":    { "value": { "statusCode": 409, "message": "Phone number already registered" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login with email, username, or phone",
+        "operationId": "login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["password"],
+                "properties": {
+                  "email":    { "type": "string", "format": "email" },
+                  "username": { "type": "string" },
+                  "phone":    { "type": "string" },
+                  "password": { "type": "string" }
+                }
+              },
+              "examples": {
+                "email_login": {
+                  "summary": "Login with email",
+                  "value": { "email": "john@example.com", "password": "SecurePass123!" }
+                },
+                "username_login": {
+                  "summary": "Login with username",
+                  "value": { "username": "johndoe", "password": "SecurePass123!" }
+                },
+                "phone_login": {
+                  "summary": "Login with phone",
+                  "value": { "phone": "+2348012345678", "password": "SecurePass123!" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login successful — refresh token set as HTTP-only cookie",
+            "content": {
+              "application/json": {
+                "example": {
+                  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                  "user": {
+                    "id":            "clx1234567890abcdef",
+                    "email":         "john@example.com",
+                    "firstName":     "John",
+                    "lastName":      "Doe",
+                    "role":          "USER",
+                    "emailVerified": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credentials",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_creds":    { "value": { "statusCode": 401, "message": "Invalid credentials" } },
+                  "not_verified":     { "value": { "statusCode": 401, "message": "Email not verified. A new verification code has been sent." } },
+                  "account_banned":   { "value": { "statusCode": 401, "message": "Account has been banned" } },
+                  "account_suspended":{ "value": { "statusCode": 401, "message": "Account is suspended" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Verify email with OTP code",
+        "operationId": "verifyEmail",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "code"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "code":  { "type": "string", "minLength": 6, "maxLength": 6 }
+                }
+              },
+              "example": { "email": "john@example.com", "code": "123456" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email verified successfully",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Email verified successfully",
+                  "user": {
+                    "id":            "clx1234567890abcdef",
+                    "email":         "john@example.com",
+                    "emailVerified": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or expired code",
+            "content": {
+              "application/json": {
+                "example": { "statusCode": 400, "message": "Invalid or expired verification code" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Resend email verification code",
+        "operationId": "resendVerification",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": { "email": "john@example.com" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Code sent if email is registered",
+            "content": {
+              "application/json": {
+                "example": { "message": "If this email is registered, a verification code has been sent." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Request password reset via email or phone",
+        "operationId": "forgotPassword",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "via_email": { "summary": "Via email", "value": { "email": "john@example.com" } },
+                "via_phone": { "summary": "Via phone", "value": { "phone": "+2348012345678" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reset code sent",
+            "content": {
+              "application/json": {
+                "example": { "message": "If this account exists, a reset code has been sent." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Reset password with OTP code",
+        "operationId": "resetPassword",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "via_email": {
+                  "summary": "Reset via email",
+                  "value": {
+                    "email":       "john@example.com",
+                    "code":        "654321",
+                    "newPassword": "NewSecurePass456!"
+                  }
+                },
+                "via_phone": {
+                  "summary": "Reset via phone",
+                  "value": {
+                    "phone":       "+2348012345678",
+                    "code":        "654321",
+                    "newPassword": "NewSecurePass456!"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset successful",
+            "content": {
+              "application/json": {
+                "example": { "message": "Password reset successful. Please login with your new password." }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid code",
+            "content": {
+              "application/json": {
+                "example": { "statusCode": 400, "message": "Invalid or expired reset code" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/check-username": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Check if username is available",
+        "operationId": "checkUsername",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": { "username": "johndoe" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Availability result",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "available":   { "value": { "available": true } },
+                  "unavailable": { "value": { "available": false } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Refresh access token using cookie",
+        "operationId": "refreshTokens",
+        "security": [{ "refresh_token": [] }],
+        "responses": {
+          "200": {
+            "description": "New access token issued",
+            "content": {
+              "application/json": {
+                "example": {
+                  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                  "user": {
+                    "id":    "clx1234567890abcdef",
+                    "email": "john@example.com"
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Logout current device",
+        "operationId": "logout",
+        "security": [{ "refresh_token": [] }],
+        "responses": {
+          "200": {
+            "description": "Logged out — cookie cleared",
+            "content": {
+              "application/json": {
+                "example": { "message": "Logged out successfully" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout-all": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Logout from all devices",
+        "operationId": "logoutAll",
+        "security": [{ "access-token": [] }],
+        "responses": {
+          "200": {
+            "description": "All sessions revoked",
+            "content": {
+              "application/json": {
+                "example": { "message": "Logged out from all devices" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Get current user with tenant memberships",
+        "operationId": "getMe",
+        "security": [{ "access-token": [] }],
+        "responses": {
+          "200": {
+            "description": "Current user profile with tenants",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":            "clx1234567890abcdef",
+                  "email":         "john@example.com",
+                  "username":      "johndoe",
+                  "firstName":     "John",
+                  "lastName":      "Doe",
+                  "phone":         "+2348012345678",
+                  "avatar":        "https://ik.imagekit.io/mikrochop/avatars/john.jpg",
+                  "role":          "USER",
+                  "emailVerified": true,
+                  "phoneVerified": true,
+                  "status":        "ACTIVE",
+                  "provider":      "LOCAL",
+                  "createdAt":     "2025-01-15T10:30:00Z",
+                  "updatedAt":     "2025-06-10T14:20:00Z",
+                  "tenants": [
+                    {
+                      "tenantId":     "clxtenant001abcdef",
+                      "name":         "Mama's Kitchen",
+                      "slug":         "mamas-kitchen",
+                      "logo":         "https://ik.imagekit.io/mikrochop/logos/mamas-kitchen.png",
+                      "businessType": "RESTAURANT",
+                      "role":         "OWNER",
+                      "position":     null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/user/profile": {
+      "get": {
+        "tags": ["User"],
+        "summary": "Get current user profile",
+        "operationId": "getProfile",
+        "security": [{ "access-token": [] }],
+        "responses": {
+          "200": {
+            "description": "User profile",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":            "clx1234567890abcdef",
+                  "email":         "john@example.com",
+                  "firstName":     "John",
+                  "lastName":      "Doe",
+                  "emailVerified": true,
+                  "tenants": []
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["User"],
+        "summary": "Update profile (name, phone)",
+        "operationId": "updateProfile",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "update_name": {
+                  "summary": "Update name",
+                  "value": { "firstName": "Jonathan", "lastName": "Doe" }
+                },
+                "update_phone": {
+                  "summary": "Update phone number",
+                  "value": { "phone": "+2348099887766" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Profile updated",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Profile updated successfully",
+                  "user": { "id": "clx1234567890abcdef", "firstName": "Jonathan" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/avatar": {
+      "patch": {
+        "tags": ["User"],
+        "summary": "Update profile avatar",
+        "operationId": "updateAvatar",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "avatar": "https://ik.imagekit.io/mikrochop/avatars/user123_new.jpg"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Avatar updated",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Avatar updated successfully",
+                  "user": { "id": "clx1234567890abcdef", "avatar": "https://ik.imagekit.io/mikrochop/avatars/user123_new.jpg" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/change-password": {
+      "post": {
+        "tags": ["User"],
+        "summary": "Change password while logged in",
+        "operationId": "changePassword",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "currentPassword": "OldPass123!",
+                "newPassword":     "NewPass456!"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password changed — all sessions revoked",
+            "content": {
+              "application/json": {
+                "example": { "message": "Password changed successfully. Please login again." }
+              }
+            }
+          },
+          "400": {
+            "description": "Wrong current password",
+            "content": {
+              "application/json": {
+                "example": { "statusCode": 400, "message": "Current password is incorrect" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/addresses": {
+      "get": {
+        "tags": ["User"],
+        "summary": "List saved addresses",
+        "operationId": "listAddresses",
+        "security": [{ "access-token": [] }],
+        "responses": {
+          "200": {
+            "description": "List of addresses",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": "SUCCESS",
+                  "addresses": [
+                    {
+                      "id":        "clxaddr001abcdef",
+                      "label":     "Home",
+                      "street":    "15 Adeola Odeku Street",
+                      "city":      "Lagos",
+                      "state":     "Lagos State",
+                      "country":   "NG",
+                      "isDefault": true,
+                      "latitude":  6.4281,
+                      "longitude": 3.4219
+                    },
+                    {
+                      "id":        "clxaddr002abcdef",
+                      "label":     "Office",
+                      "street":    "2 Broad Street",
+                      "city":      "Lagos",
+                      "state":     "Lagos State",
+                      "country":   "NG",
+                      "isDefault": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["User"],
+        "summary": "Add a new address",
+        "operationId": "addAddress",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "home": {
+                  "summary": "Add home address",
+                  "value": {
+                    "label":      "Home",
+                    "street":     "15 Adeola Odeku Street",
+                    "city":       "Lagos",
+                    "state":      "Lagos State",
+                    "country":    "NG",
+                    "postalCode": "101001",
+                    "latitude":   6.4281,
+                    "longitude":  3.4219,
+                    "isDefault":  true
+                  }
+                },
+                "office": {
+                  "summary": "Add office address",
+                  "value": {
+                    "label":   "Office",
+                    "street":  "2 Broad Street",
+                    "city":    "Lagos",
+                    "country": "NG"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Address added",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Address added",
+                  "address": {
+                    "id":        "clxaddr003abcdef",
+                    "label":     "Home",
+                    "street":    "15 Adeola Odeku Street",
+                    "city":      "Lagos",
+                    "country":   "NG",
+                    "isDefault": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/check-slug": {
+      "get": {
+        "tags": ["Tenant — Onboarding"],
+        "summary": "Check if a tenant slug is available",
+        "operationId": "checkSlug",
+        "parameters": [
+          {
+            "name":     "slug",
+            "in":       "query",
+            "required": true,
+            "schema":   { "type": "string" },
+            "example":  "mamas-kitchen"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Slug availability result",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "available":   { "value": { "available": true } },
+                  "unavailable": { "value": { "available": false } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants": {
+      "post": {
+        "tags": ["Tenant — Onboarding"],
+        "summary": "Create a new tenant (onboarding)",
+        "operationId": "createTenant",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "restaurant": {
+                  "summary": "Create a restaurant",
+                  "value": {
+                    "name":         "Mama's Kitchen",
+                    "slug":         "mamas-kitchen",
+                    "businessType": "RESTAURANT",
+                    "description":  "Authentic Nigerian cuisine in the heart of Lagos",
+                    "email":        "hello@mamaskitchen.com",
+                    "phone":        "+2348012345678",
+                    "country":      "NG",
+                    "timezone":     "Africa/Lagos",
+                    "currency":     "NGN"
+                  }
+                },
+                "cafe": {
+                  "summary": "Create a cafe",
+                  "value": {
+                    "name":         "The Coffee Spot",
+                    "slug":         "the-coffee-spot",
+                    "businessType": "CAFE",
+                    "country":      "NG",
+                    "currency":     "NGN"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tenant created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":           "clxtenant001abcdef",
+                  "name":         "Mama's Kitchen",
+                  "slug":         "mamas-kitchen",
+                  "businessType": "RESTAURANT",
+                  "status":       "PENDING_SETUP",
+                  "plan":         "FREE",
+                  "currency":     "NGN",
+                  "country":      "NG",
+                  "timezone":     "Africa/Lagos",
+                  "createdAt":    "2025-06-10T10:30:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}": {
+      "get": {
+        "tags": ["Tenant — Profile"],
+        "summary": "Get tenant profile",
+        "operationId": "getTenantProfile",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant profile",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":           "clxtenant001abcdef",
+                  "name":         "Mama's Kitchen",
+                  "slug":         "mamas-kitchen",
+                  "businessType": "RESTAURANT",
+                  "description":  "Authentic Nigerian cuisine in the heart of Lagos",
+                  "email":        "hello@mamaskitchen.com",
+                  "phone":        "+2348012345678",
+                  "website":      "https://mamaskitchen.com",
+                  "logo":         "https://ik.imagekit.io/mikrochop/logos/mamas-kitchen.png",
+                  "coverImage":   "https://ik.imagekit.io/mikrochop/covers/mamas-kitchen.jpg",
+                  "city":         "Lagos",
+                  "country":      "NG",
+                  "timezone":     "Africa/Lagos",
+                  "currency":     "NGN",
+                  "status":       "ACTIVE",
+                  "plan":         "PROFESSIONAL",
+                  "avgRating":    4.7,
+                  "totalReviews": 142,
+                  "enableDineIn":   true,
+                  "enableTakeaway": true,
+                  "enableDelivery": false,
+                  "enablePickup":   true,
+                  "subscription": {
+                    "tier":   "PROFESSIONAL",
+                    "status": "ACTIVE",
+                    "currentPeriodEnd": "2025-07-15T00:00:00Z"
+                  },
+                  "owner": {
+                    "id":        "clx1234567890abcdef",
+                    "firstName": "John",
+                    "lastName":  "Doe",
+                    "email":     "john@example.com"
+                  },
+                  "_count": {
+                    "members":   8,
+                    "products":  34,
+                    "orders":    1247,
+                    "customers": 389
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/dashboard": {
+      "get": {
+        "tags": ["Tenant — Profile"],
+        "summary": "Get tenant dashboard stats",
+        "operationId": "getTenantDashboard",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dashboard statistics",
+            "content": {
+              "application/json": {
+                "example": {
+                  "today": { "orders": 23, "revenue": 87500 },
+                  "month": { "orders": 412, "revenue": 1847000 },
+                  "pendingOrders":      4,
+                  "totalProducts":      34,
+                  "totalCustomers":     389,
+                  "lowStockIngredients": 2,
+                  "recentOrders": [
+                    {
+                      "id":          "clxorder001abcdef",
+                      "orderNumber": "ORD-00423",
+                      "status":      "PREPARING",
+                      "type":        "DINE_IN",
+                      "total":       15750,
+                      "createdAt":   "2025-06-10T19:32:00Z",
+                      "customer":    { "fullName": "Ngozi Adeyemi" }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/orders": {
+      "get": {
+        "tags": ["Tenant — Orders"],
+        "summary": "List orders",
+        "operationId": "listOrders",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId",   "in": "path",  "required": true,  "schema": { "type": "string" }, "example": "clxtenant001abcdef" },
+          { "name": "page",       "in": "query", "required": false, "schema": { "type": "string" }, "example": "1" },
+          { "name": "limit",      "in": "query", "required": false, "schema": { "type": "string" }, "example": "20" },
+          { "name": "status",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "PENDING" },
+          { "name": "type",       "in": "query", "required": false, "schema": { "type": "string" }, "example": "DINE_IN" },
+          { "name": "source",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "POS" },
+          { "name": "tableId",    "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "customerId", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "from",       "in": "query", "required": false, "schema": { "type": "string" }, "example": "2025-06-01" },
+          { "name": "to",         "in": "query", "required": false, "schema": { "type": "string" }, "example": "2025-06-30" },
+          { "name": "search",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "ORD-00042" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of orders",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id":          "clxorder001abcdef",
+                      "orderNumber": "ORD-00042",
+                      "source":      "POS",
+                      "type":        "DINE_IN",
+                      "status":      "CONFIRMED",
+                      "total":       15750,
+                      "currency":    "NGN",
+                      "guestCount":  4,
+                      "createdAt":   "2025-06-10T19:32:00Z",
+                      "customer":    { "id": "clxcust001", "fullName": "Ngozi Adeyemi", "phone": "+2348055566677" },
+                      "table":       { "id": "clxtable001", "name": "Table 5" }
+                    }
+                  ],
+                  "meta": {
+                    "total": 1247, "page": 1, "limit": 20,
+                    "totalPages": 63, "hasNext": true, "hasPrev": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Tenant — Orders"],
+        "summary": "Create an order",
+        "operationId": "createOrder",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "dine_in": {
+                  "summary": "Dine-in POS order",
+                  "value": {
+                    "source":     "POS",
+                    "type":       "DINE_IN",
+                    "tableId":    "clxtable001abcdef",
+                    "guestCount": 4,
+                    "tax":        750,
+                    "tip":        500,
+                    "items": [
+                      { "productId": "clxproduct001abcdef", "quantity": 2, "notes": "No onions" },
+                      { "productId": "clxproduct002abcdef", "variantId": "clxvariant001abcdef", "quantity": 1 }
+                    ]
+                  }
+                },
+                "delivery": {
+                  "summary": "Online delivery order",
+                  "value": {
+                    "source":         "ONLINE",
+                    "type":           "DELIVERY",
+                    "customerName":   "Ngozi Adeyemi",
+                    "customerPhone":  "+2348055566677",
+                    "customerEmail":  "ngozi@example.com",
+                    "deliveryStreet": "15 Adeola Odeku Street",
+                    "deliveryCity":   "Lagos",
+                    "deliveryNotes":  "Call when you arrive at the gate",
+                    "tax":            750,
+                    "deliveryFee":    1500,
+                    "items": [
+                      { "productId": "clxproduct001abcdef", "quantity": 3 }
+                    ]
+                  }
+                },
+                "takeaway": {
+                  "summary": "Walk-in takeaway",
+                  "value": {
+                    "source":        "POS",
+                    "type":          "TAKEAWAY",
+                    "customerName":  "Emeka Okafor",
+                    "customerPhone": "+2348033445566",
+                    "tax":           375,
+                    "items": [
+                      { "productId": "clxproduct001abcdef", "quantity": 1 }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":          "clxorder002abcdef",
+                  "orderNumber": "ORD-00043",
+                  "source":      "POS",
+                  "type":        "DINE_IN",
+                  "status":      "PENDING",
+                  "subtotal":    14500,
+                  "tax":         750,
+                  "tip":         500,
+                  "total":       15750,
+                  "currency":    "NGN",
+                  "createdAt":   "2025-06-10T20:15:00Z",
+                  "items": [
+                    {
+                      "id":          "clxitem001abcdef",
+                      "productName": "Jollof Rice with Chicken",
+                      "unitPrice":   3500,
+                      "quantity":    2,
+                      "subtotal":    7000,
+                      "notes":       "No onions"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/orders/{orderId}/status": {
+      "patch": {
+        "tags": ["Tenant — Orders"],
+        "summary": "Update order status",
+        "operationId": "updateOrderStatus",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" },
+          { "name": "orderId",  "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxorder001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "confirm":   { "summary": "Confirm order",     "value": { "status": "CONFIRMED" } },
+                "preparing": { "summary": "Start preparing",   "value": { "status": "PREPARING" } },
+                "ready":     { "summary": "Mark as ready",     "value": { "status": "READY" } },
+                "completed": { "summary": "Mark as completed", "value": { "status": "COMPLETED" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order status updated",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":          "clxorder001abcdef",
+                  "orderNumber": "ORD-00042",
+                  "status":      "CONFIRMED",
+                  "confirmedAt": "2025-06-10T19:35:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status transition",
+            "content": {
+              "application/json": {
+                "example": { "statusCode": 400, "message": "Cannot transition from COMPLETED to CONFIRMED" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/products": {
+      "get": {
+        "tags": ["Tenant — Menu — Products"],
+        "summary": "List products (public for storefront)",
+        "operationId": "listProducts",
+        "parameters": [
+          { "name": "tenantId",   "in": "path",  "required": true,  "schema": { "type": "string" }, "example": "clxtenant001abcdef" },
+          { "name": "page",       "in": "query", "required": false, "schema": { "type": "string" }, "example": "1" },
+          { "name": "limit",      "in": "query", "required": false, "schema": { "type": "string" }, "example": "20" },
+          { "name": "categoryId", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "search",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "jollof" },
+          { "name": "status",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "ACTIVE" },
+          { "name": "featured",   "in": "query", "required": false, "schema": { "type": "string" }, "example": "true" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of products",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id":          "clxproduct001abcdef",
+                      "name":        "Jollof Rice with Chicken",
+                      "slug":        "jollof-rice-with-chicken",
+                      "description": "Party-style jollof rice with grilled chicken",
+                      "price":       3500,
+                      "status":      "ACTIVE",
+                      "isAvailable": true,
+                      "isFeatured":  true,
+                      "isHalal":     true,
+                      "prepTime":    20,
+                      "calories":    650,
+                      "spiceLevel":  2,
+                      "category":    { "id": "clxcat001abcdef", "name": "Main Dishes" },
+                      "variants": [
+                        { "id": "clxvariant001abcdef", "name": "Large Portion", "price": 5000 }
+                      ],
+                      "images": [
+                        { "url": "https://ik.imagekit.io/mikrochop/products/jollof-rice.jpg" }
+                      ]
+                    }
+                  ],
+                  "meta": { "total": 34, "page": 1, "limit": 20, "totalPages": 2, "hasNext": true, "hasPrev": false }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Tenant — Menu — Products"],
+        "summary": "Create a product",
+        "operationId": "createProduct",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "main_dish": {
+                  "summary": "Create a main dish",
+                  "value": {
+                    "name":           "Jollof Rice with Chicken",
+                    "categoryId":     "clxcat001abcdef",
+                    "description":    "Party-style jollof rice with grilled chicken, served with coleslaw",
+                    "price":          3500,
+                    "compareAtPrice": 4000,
+                    "costPrice":      1800,
+                    "prepTime":       20,
+                    "calories":       650,
+                    "spiceLevel":     2,
+                    "isHalal":        true,
+                    "allergens":      ["gluten"],
+                    "availableFrom":  "10:00",
+                    "availableUntil": "22:00",
+                    "availableDays":  ["MON","TUE","WED","THU","FRI","SAT","SUN"],
+                    "isFeatured":     true
+                  }
+                },
+                "drink": {
+                  "summary": "Create a drink",
+                  "value": {
+                    "name":        "Chapman",
+                    "description": "Nigerian party cocktail — non-alcoholic",
+                    "price":       1500,
+                    "prepTime":    5,
+                    "calories":    180,
+                    "isVegan":     true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Product created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":          "clxproduct002abcdef",
+                  "name":        "Jollof Rice with Chicken",
+                  "slug":        "jollof-rice-with-chicken",
+                  "price":       3500,
+                  "status":      "ACTIVE",
+                  "isAvailable": true,
+                  "createdAt":   "2025-06-10T10:30:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/customers": {
+      "get": {
+        "tags": ["Tenant — Customers"],
+        "summary": "List customers",
+        "operationId": "listCustomers",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path",  "required": true,  "schema": { "type": "string" }, "example": "clxtenant001abcdef" },
+          { "name": "page",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "1" },
+          { "name": "limit",    "in": "query", "required": false, "schema": { "type": "string" }, "example": "20" },
+          { "name": "search",   "in": "query", "required": false, "schema": { "type": "string" }, "example": "Ngozi" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of customers",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id":           "clxcust001abcdef",
+                      "fullName":     "Ngozi Adeyemi",
+                      "email":        "ngozi@example.com",
+                      "phone":        "+2348055566677",
+                      "isGuest":      false,
+                      "totalOrders":  12,
+                      "totalSpent":   87500,
+                      "lastOrderAt":  "2025-06-08T18:45:00Z",
+                      "tags":         ["vip", "regular"],
+                      "dietaryNotes": "No nuts"
+                    }
+                  ],
+                  "meta": { "total": 389, "page": 1, "limit": 20, "totalPages": 20, "hasNext": true, "hasPrev": false }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Tenant — Customers"],
+        "summary": "Create a customer",
+        "operationId": "createCustomer",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "registered": {
+                  "summary": "Registered customer",
+                  "value": {
+                    "fullName":     "Ngozi Adeyemi",
+                    "email":        "ngozi@example.com",
+                    "phone":        "+2348055566677",
+                    "isGuest":      false,
+                    "tags":         ["vip"],
+                    "dietaryNotes": "No nuts"
+                  }
+                },
+                "guest": {
+                  "summary": "Walk-in guest customer",
+                  "value": {
+                    "fullName": "Walk-in Customer",
+                    "phone":    "+2348033445566",
+                    "isGuest":  true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Customer created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":          "clxcust002abcdef",
+                  "fullName":    "Ngozi Adeyemi",
+                  "email":       "ngozi@example.com",
+                  "totalOrders": 0,
+                  "totalSpent":  0,
+                  "createdAt":   "2025-06-10T10:30:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/tables": {
+      "get": {
+        "tags": ["Tenant — Tables"],
+        "summary": "List tables",
+        "operationId": "listTables",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of tables",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "id":       "clxtable001abcdef",
+                    "name":     "Table 1",
+                    "section":  "Indoor",
+                    "capacity": 4,
+                    "status":   "AVAILABLE",
+                    "sortOrder": 1
+                  },
+                  {
+                    "id":       "clxtable002abcdef",
+                    "name":     "Table 2",
+                    "section":  "Indoor",
+                    "capacity": 2,
+                    "status":   "OCCUPIED",
+                    "sortOrder": 2
+                  },
+                  {
+                    "id":       "clxtable003abcdef",
+                    "name":     "VIP-01",
+                    "section":  "VIP",
+                    "capacity": 8,
+                    "status":   "RESERVED",
+                    "sortOrder": 10
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Tenant — Tables"],
+        "summary": "Create a table",
+        "operationId": "createTable",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "indoor": {
+                  "summary": "Indoor table",
+                  "value": { "name": "Table 7", "section": "Indoor", "capacity": 4, "sortOrder": 7 }
+                },
+                "vip": {
+                  "summary": "VIP table",
+                  "value": { "name": "VIP-02", "section": "VIP", "capacity": 10, "sortOrder": 20 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Table created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":       "clxtable007abcdef",
+                  "name":     "Table 7",
+                  "section":  "Indoor",
+                  "capacity": 4,
+                  "status":   "AVAILABLE",
+                  "isActive": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/reservations": {
+      "post": {
+        "tags": ["Tenant — Reservations"],
+        "summary": "Create a reservation (public — storefront booking)",
+        "operationId": "createReservation",
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "with_table": {
+                  "summary": "Book a specific table",
+                  "value": {
+                    "tableId":    "clxtable001abcdef",
+                    "guestName":  "Ngozi Adeyemi",
+                    "guestEmail": "ngozi@example.com",
+                    "guestPhone": "+2348055566677",
+                    "guestCount": 3,
+                    "startsAt":   "2025-06-15T19:00:00Z",
+                    "endsAt":     "2025-06-15T21:00:00Z",
+                    "notes":      "Anniversary dinner — please prepare table nicely"
+                  }
+                },
+                "any_table": {
+                  "summary": "Book any available table",
+                  "value": {
+                    "guestName":  "Chidi Okeke",
+                    "guestPhone": "+2348033445566",
+                    "guestCount": 5,
+                    "startsAt":   "2025-06-20T13:00:00Z",
+                    "endsAt":     "2025-06-20T15:00:00Z"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reservation created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":         "clxresv001abcdef",
+                  "guestName":  "Ngozi Adeyemi",
+                  "guestCount": 3,
+                  "startsAt":   "2025-06-15T19:00:00Z",
+                  "endsAt":     "2025-06-15T21:00:00Z",
+                  "status":     "PENDING",
+                  "createdAt":  "2025-06-10T10:30:00Z"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Table already reserved for this time slot",
+            "content": {
+              "application/json": {
+                "example": { "statusCode": 409, "message": "Table is already reserved for this time slot" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/reviews": {
+      "get": {
+        "tags": ["Tenant — Reviews"],
+        "summary": "List reviews (public)",
+        "operationId": "listReviews",
+        "parameters": [
+          { "name": "tenantId",  "in": "path",  "required": true,  "schema": { "type": "string" }, "example": "clxtenant001abcdef" },
+          { "name": "page",      "in": "query", "required": false, "schema": { "type": "string" }, "example": "1" },
+          { "name": "limit",     "in": "query", "required": false, "schema": { "type": "string" }, "example": "20" },
+          { "name": "rating",    "in": "query", "required": false, "schema": { "type": "string" }, "example": "5" },
+          { "name": "isVisible", "in": "query", "required": false, "schema": { "type": "string" }, "example": "true" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of reviews",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id":             "clxreview001abcdef",
+                      "rating":         5,
+                      "foodRating":     5,
+                      "serviceRating":  4,
+                      "ambienceRating": 5,
+                      "comment":        "Amazing jollof rice! Best in Lagos. Will definitely come back.",
+                      "reply":          "Thank you so much! We are glad you enjoyed your experience.",
+                      "repliedAt":      "2025-06-09T10:00:00Z",
+                      "isVisible":      true,
+                      "createdAt":      "2025-06-08T20:15:00Z",
+                      "customer":       { "fullName": "Ngozi Adeyemi" }
+                    }
+                  ],
+                  "meta": { "total": 142, "page": 1, "limit": 20, "totalPages": 8, "hasNext": true, "hasPrev": false }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Tenant — Reviews"],
+        "summary": "Create a review (requires auth)",
+        "operationId": "createReview",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "orderId":        "clxorder001abcdef",
+                "rating":         5,
+                "foodRating":     5,
+                "serviceRating":  4,
+                "ambienceRating": 5,
+                "comment":        "Amazing jollof rice! Best in Lagos. Will definitely come back."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Review created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":        "clxreview002abcdef",
+                  "rating":    5,
+                  "comment":   "Amazing jollof rice!",
+                  "isVisible": true,
+                  "createdAt": "2025-06-10T21:00:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/payments": {
+      "post": {
+        "tags": ["Tenant — Payments"],
+        "summary": "Create a payment for an order",
+        "operationId": "createPayment",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "cash": {
+                  "summary": "Cash payment",
+                  "value": {
+                    "orderId": "clxorder001abcdef",
+                    "amount":  15750,
+                    "method":  "CASH"
+                  }
+                },
+                "card": {
+                  "summary": "Card payment via Paystack",
+                  "value": {
+                    "orderId":       "clxorder001abcdef",
+                    "amount":        15750,
+                    "method":        "ONLINE",
+                    "provider":      "paystack",
+                    "transactionId": "T1234567890"
+                  }
+                },
+                "transfer": {
+                  "summary": "Bank transfer",
+                  "value": {
+                    "orderId": "clxorder001abcdef",
+                    "amount":  15750,
+                    "method":  "BANK_TRANSFER",
+                    "reference": "BANK-TXN-20250610"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment recorded",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":       "clxpay001abcdef",
+                  "orderId":  "clxorder001abcdef",
+                  "amount":   15750,
+                  "method":   "CASH",
+                  "status":   "PENDING",
+                  "currency": "NGN"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/shifts": {
+      "post": {
+        "tags": ["Tenant — Shifts"],
+        "summary": "Create a shift",
+        "operationId": "createShift",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "memberId":       "clxmember001abcdef",
+                "scheduledStart": "2025-06-15T09:00:00Z",
+                "scheduledEnd":   "2025-06-15T17:00:00Z",
+                "notes":          "Opening shift — set up outdoor seating"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Shift created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":             "clxshift001abcdef",
+                  "memberId":       "clxmember001abcdef",
+                  "scheduledStart": "2025-06-15T09:00:00Z",
+                  "scheduledEnd":   "2025-06-15T17:00:00Z",
+                  "status":         "SCHEDULED"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/expenses": {
+      "post": {
+        "tags": ["Tenant — Expenses"],
+        "summary": "Record an expense",
+        "operationId": "createTenantExpense",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "ingredients": {
+                  "summary": "Ingredient purchase",
+                  "value": {
+                    "category":    "INGREDIENTS",
+                    "amount":      45000,
+                    "currency":    "NGN",
+                    "description": "Weekly rice and tomatoes purchase",
+                    "vendor":      "Lagos Fresh Produce Ltd",
+                    "reference":   "RCPT-2024-0142",
+                    "date":        "2025-06-10"
+                  }
+                },
+                "utilities": {
+                  "summary": "Utility bill",
+                  "value": {
+                    "category":    "UTILITIES",
+                    "amount":      28000,
+                    "description": "Electricity bill — June 2025",
+                    "date":        "2025-06-01"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Expense recorded",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":          "clxexp001abcdef",
+                  "category":    "INGREDIENTS",
+                  "amount":      45000,
+                  "currency":    "NGN",
+                  "description": "Weekly rice and tomatoes purchase",
+                  "date":        "2025-06-10T00:00:00Z",
+                  "createdAt":   "2025-06-10T11:00:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenantId}/tickets": {
+      "post": {
+        "tags": ["Tenant — Support Tickets"],
+        "summary": "Create a support ticket",
+        "operationId": "createTenantTicket",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "technical": {
+                  "summary": "Technical issue",
+                  "value": {
+                    "subject":  "Orders not syncing to kitchen display",
+                    "message":  "Since yesterday, orders placed online are not appearing on the kitchen display. It worked fine before. We haven't changed any settings.",
+                    "category": "technical",
+                    "priority": "HIGH"
+                  }
+                },
+                "billing": {
+                  "summary": "Billing question",
+                  "value": {
+                    "subject":  "Question about my invoice",
+                    "message":  "I was charged twice for the Professional plan this month. Please help.",
+                    "category": "billing",
+                    "priority": "NORMAL"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ticket created",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Ticket created",
+                  "ticket": {
+                    "id":           "clxticket001abcdef",
+                    "ticketNumber": "TKT-00042",
+                    "subject":      "Orders not syncing to kitchen display",
+                    "status":       "OPEN",
+                    "priority":     "HIGH",
+                    "createdAt":    "2025-06-10T11:30:00Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/stats": {
+      "get": {
+        "tags": ["Platform — Stats"],
+        "summary": "Get platform dashboard stats",
+        "operationId": "getPlatformStats",
+        "security": [{ "access-token": [] }],
+        "responses": {
+          "200": {
+            "description": "Platform statistics",
+            "content": {
+              "application/json": {
+                "example": {
+                  "totalTenants":          247,
+                  "activeTenants":         198,
+                  "suspendedTenants":      12,
+                  "totalUsers":            1842,
+                  "activeSubscriptions":   163,
+                  "trialingSubscriptions": 35,
+                  "totalInquiries":        89,
+                  "openTickets":           14
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/tenants": {
+      "get": {
+        "tags": ["Platform — Tenants"],
+        "summary": "List all tenants",
+        "operationId": "listPlatformTenants",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "page",   "in": "query", "required": false, "schema": { "type": "string" }, "example": "1" },
+          { "name": "limit",  "in": "query", "required": false, "schema": { "type": "string" }, "example": "20" },
+          { "name": "search", "in": "query", "required": false, "schema": { "type": "string" }, "example": "Mama" },
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string" }, "example": "ACTIVE" },
+          { "name": "plan",   "in": "query", "required": false, "schema": { "type": "string" }, "example": "PROFESSIONAL" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of tenants",
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "id":           "clxtenant001abcdef",
+                      "name":         "Mama's Kitchen",
+                      "slug":         "mamas-kitchen",
+                      "businessType": "RESTAURANT",
+                      "status":       "ACTIVE",
+                      "plan":         "PROFESSIONAL",
+                      "city":         "Lagos",
+                      "country":      "NG",
+                      "avgRating":    4.7,
+                      "createdAt":    "2025-01-15T10:30:00Z",
+                      "owner": {
+                        "id":        "clx1234567890abcdef",
+                        "firstName": "John",
+                        "lastName":  "Doe",
+                        "email":     "john@example.com"
+                      },
+                      "_count": { "members": 8, "products": 34, "orders": 1247, "customers": 389 }
+                    }
+                  ],
+                  "meta": { "total": 247, "page": 1, "limit": 20, "totalPages": 13, "hasNext": true, "hasPrev": false }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/platform/tenants/{tenantId}/suspend": {
+      "post": {
+        "tags": ["Platform — Tenants"],
+        "summary": "Suspend tenant",
+        "operationId": "suspendTenant",
+        "security": [{ "access-token": [] }],
+        "parameters": [
+          { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "clxtenant001abcdef" }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "example": { "reason": "Violation of platform terms of service — repeated complaints" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tenant suspended",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Tenant suspended successfully",
+                  "tenant":  { "id": "clxtenant001abcdef", "status": "SUSPENDED" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inquiries": {
+      "post": {
+        "tags": ["Inquiries"],
+        "summary": "Submit a public inquiry (no auth required)",
+        "operationId": "createInquiry",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "demo_request": {
+                  "summary": "Demo request",
+                  "value": {
+                    "type":    "DEMO_REQUEST",
+                    "name":    "Chidi Okeke",
+                    "email":   "chidi@myfoodplace.ng",
+                    "phone":   "+2348033445566",
+                    "company": "My Food Place Ltd",
+                    "subject": "Interested in Professional plan demo",
+                    "message": "Hi, I run a chain of 3 restaurants in Abuja and would like to see how MikroChop can help us manage operations. We currently do about 200 orders per day."
+                  }
+                },
+                "bug_report": {
+                  "summary": "Bug report",
+                  "value": {
+                    "type":    "BUG_REPORT",
+                    "name":    "Amaka Nwosu",
+                    "email":   "amaka@restaurant.ng",
+                    "message": "The inventory low-stock alert is not triggering even when stock falls below the minimum threshold."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Inquiry submitted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Inquiry submitted",
+                  "inquiry": {
+                    "id":        "clxinq001abcdef",
+                    "type":      "DEMO_REQUEST",
+                    "status":    "NEW",
+                    "createdAt": "2025-06-10T10:30:00Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/{slug}": {
+      "get": {
+        "tags": ["Storefront (Public)"],
+        "summary": "Get public tenant profile by slug",
+        "operationId": "getStorefrontProfile",
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" }, "example": "mamas-kitchen" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public tenant profile",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":           "clxtenant001abcdef",
+                  "name":         "Mama's Kitchen",
+                  "slug":         "mamas-kitchen",
+                  "description":  "Authentic Nigerian cuisine in the heart of Lagos",
+                  "logo":         "https://ik.imagekit.io/mikrochop/logos/mamas-kitchen.png",
+                  "coverImage":   "https://ik.imagekit.io/mikrochop/covers/mamas-kitchen.jpg",
+                  "city":         "Lagos",
+                  "country":      "NG",
+                  "phone":        "+2348012345678",
+                  "avgRating":    4.7,
+                  "totalReviews": 142,
+                  "businessType": "RESTAURANT",
+                  "enableDineIn":   true,
+                  "enableDelivery": false,
+                  "enablePickup":   true
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/storefront/{slug}/orders": {
+      "post": {
+        "tags": ["Storefront (Public)"],
+        "summary": "Place an order (online customer)",
+        "operationId": "createStorefrontOrder",
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" }, "example": "mamas-kitchen" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "pickup": {
+                  "summary": "Order for pickup",
+                  "value": {
+                    "type":          "PICKUP",
+                    "customerName":  "Ngozi Adeyemi",
+                    "customerPhone": "+2348055566677",
+                    "customerEmail": "ngozi@example.com",
+                    "customerNotes": "Please make it extra spicy",
+                    "items": [
+                      { "productId": "clxproduct001abcdef", "quantity": 2 },
+                      { "productId": "clxproduct003abcdef", "quantity": 1 }
+                    ],
+                    "tax": 750
+                  }
+                },
+                "delivery": {
+                  "summary": "Home delivery order",
+                  "value": {
+                    "type":           "DELIVERY",
+                    "customerName":   "Emeka Okafor",
+                    "customerPhone":  "+2348033445566",
+                    "customerEmail":  "emeka@example.com",
+                    "deliveryStreet": "23 Victoria Island",
+                    "deliveryCity":   "Lagos",
+                    "deliveryNotes":  "Apartment 4B, call on arrival",
+                    "items": [
+                      { "productId": "clxproduct001abcdef", "quantity": 1 }
+                    ],
+                    "tax":         375,
+                    "deliveryFee": 1500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order placed",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":          "clxorder003abcdef",
+                  "orderNumber": "ORD-00044",
+                  "type":        "PICKUP",
+                  "status":      "PENDING",
+                  "total":       8250,
+                  "currency":    "NGN",
+                  "createdAt":   "2025-06-10T20:45:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/upload-url": {
+      "post": {
+        "tags": ["Media"],
+        "summary": "Get a signed ImageKit upload URL",
+        "operationId": "getUploadUrl",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "examples": {
+                "product_image": {
+                  "summary": "Get URL for product image",
+                  "value": {
+                    "folder":     "/mikrochop/products",
+                    "fileName":   "jollof-rice-main.jpg",
+                    "entityType": "PRODUCT",
+                    "entityId":   "clxproduct001abcdef",
+                    "purpose":    "MAIN"
+                  }
+                },
+                "tenant_logo": {
+                  "summary": "Get URL for tenant logo",
+                  "value": {
+                    "folder":     "/mikrochop/logos",
+                    "fileName":   "mamas-kitchen-logo.png",
+                    "entityType": "TENANT",
+                    "entityId":   "clxtenant001abcdef",
+                    "purpose":    "LOGO"
+                  }
+                },
+                "avatar": {
+                  "summary": "Get URL for user avatar",
+                  "value": {
+                    "folder":     "/mikrochop/avatars",
+                    "entityType": "USER",
+                    "purpose":    "AVATAR"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Upload URL generated — use this to upload directly to ImageKit from frontend",
+            "content": {
+              "application/json": {
+                "example": {
+                  "uploadUrl": "https://upload.imagekit.io/api/v1/files/upload",
+                  "token":     "eyJhbGciOiJIUzI1...",
+                  "expire":    1717500000,
+                  "signature": "abc123def456...",
+                  "publicKey": "public_XXXXXXXXXXXXXXXX",
+                  "folder":    "/mikrochop/products"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/confirm": {
+      "post": {
+        "tags": ["Media"],
+        "summary": "Confirm upload and save image record to database",
+        "operationId": "confirmUpload",
+        "security": [{ "access-token": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "fileId":     "file_abc123xyz789",
+                "url":        "https://ik.imagekit.io/mikrochop/products/jollof-rice-main.jpg",
+                "filePath":   "/mikrochop/products/jollof-rice-main.jpg",
+                "width":      1200,
+                "height":     800,
+                "size":       245760,
+                "mimeType":   "image/jpeg",
+                "purpose":    "MAIN",
+                "alt":        "Jollof rice with grilled chicken",
+                "entityType": "PRODUCT",
+                "entityId":   "clxproduct001abcdef",
+                "sortOrder":  0
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Image record saved",
+            "content": {
+              "application/json": {
+                "example": {
+                  "id":        "clximage001abcdef",
+                  "fileId":    "file_abc123xyz789",
+                  "url":       "https://ik.imagekit.io/mikrochop/products/jollof-rice-main.jpg",
+                  "purpose":   "MAIN",
+                  "width":     1200,
+                  "height":    800,
+                  "size":      245760,
+                  "mimeType":  "image/jpeg",
+                  "createdAt": "2025-06-10T11:00:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "List notifications for current user",
+        "operationId": "listNotifications",
+        "security": [{ "access-token": [] }],
+        "responses": {
+          "200": {
+            "description": "List of notifications",
+            "content": {
+              "application/json": {
+                "example": [
+                  {
+                    "id":        "clxnotif001abcdef",
+                    "type":      "ORDER",
+                    "title":     "New order received",
+                    "message":   "Order ORD-00042 has been placed — Dine-in, Table 5",
+                    "data":      { "orderId": "clxorder001abcdef", "amount": 15750 },
+                    "isRead":    false,
+                    "createdAt": "2025-06-10T19:32:00Z"
+                  },
+                  {
+                    "id":        "clxnotif002abcdef",
+                    "type":      "LOW_STOCK",
+                    "title":     "Low stock alert",
+                    "message":   "Long Grain Rice is running low — 3.5 KG remaining (minimum: 5 KG)",
+                    "data":      { "ingredientId": "clxingr001abcdef" },
+                    "isRead":    false,
+                    "createdAt": "2025-06-10T08:00:00Z"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

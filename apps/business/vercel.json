@@ -1,0 +1,9 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "cd ../.. && pnpm nx run business:build",
+  "outputDirectory": "apps/business/.next",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://your-gateway.railway.app/api/:path*" }
+  ]
+}

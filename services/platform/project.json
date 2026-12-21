@@ -1,0 +1,25 @@
+{
+  "name": "platform",
+  "root": "services/platform",
+  "sourceRoot": "services/platform/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/services/platform",
+        "main": "services/platform/src/main.ts",
+        "tsConfig": "services/platform/tsconfig.app.json"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm start:dev",
+        "cwd": "services/platform"
+      }
+    }
+  },
+  "tags": ["type:app", "scope:platform"]
+}

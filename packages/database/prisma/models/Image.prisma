@@ -1,0 +1,70 @@
+// ============================================================================
+// IMAGE MODEL
+// Stores ImageKit file metadata for all uploaded images across the platform
+//
+// avatar     = user profile picture
+// logo       = tenant brand logo (navbar, receipts, emails)
+// cover      = tenant storefront hero banner (what customers see first)
+// main       = primary product image
+// gallery    = additional product / review images
+// icon       = category icon
+//
+// How it works:
+//   1. Frontend requests auth token from media service
+//   2. Frontend uploads directly to ImageKit
+//   3. Frontend sends back metadata to your API
+//   4. API creates an Image record here
+//   5. When entity is deleted, Cascade deletes Image record
+//   6. Media service listens and calls ImageKit delete API using fileId
+// ============================================================================
+
+model Image {
+  id String @id @default(cuid())
+
+  // ── ImageKit fields ──────────────────────────────────────────────────────
+  fileId   String @unique // ImageKit file ID — required for deletion
+  url      String         // full CDN delivery URL
+  filePath String         // ImageKit path e.g. /mikrochop/products/abc123
+  width    Int?
+  height   Int?
+  size     Int            // file size in bytes
+  mimeType String         // "image/jpeg" | "image/png" | "image/webp"
+
+  // ── Owner — exactly one of these should be set per image ─────────────────
+  // Enforced at application level, not database level (for flexibility)
+  userId       String?
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tenantId     String?
+  tenant       Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  productId    String?
+  product      Product?    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  categoryId   String?
+  category     Category?   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  reviewId     String?
+  review       Review?     @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  ingredientId String?
+  ingredient   Ingredient? @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  // ── Metadata ─────────────────────────────────────────────────────────────
+  purpose   ImagePurpose @default(GALLERY)
+  sortOrder Int          @default(0)  // for gallery ordering
+  alt       String?                   // accessibility alt text
+
+  uploadedBy String? // userId — audit trail only, not a FK
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([tenantId])
+  @@index([productId])
+  @@index([categoryId])
+  @@index([reviewId])
+  @@index([ingredientId])
+  @@index([purpose])
+  @@index([fileId])
+}

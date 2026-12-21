@@ -1,0 +1,697 @@
+// ============================================================================
+// TENANT MODELS
+// Everything inside a tenant's world
+// ============================================================================
+
+// ── Staff ─────────────────────────────────────────────────────────────────────
+
+model TenantMember {
+  id       String       @id @default(cuid())
+  tenantId String
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  role      TenantRole   @default(STAFF)
+  position  String?      // "Head Chef" | "Cashier" | "Waiter"
+  status    MemberStatus @default(ACTIVE)
+
+  hourlyRate Decimal?  @db.Decimal(10, 2)
+  hireDate   DateTime?
+  notes      String?
+
+  joinedAt  DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shifts Shift[]
+  orders Order[] // orders this member created via POS
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, userId])
+  @@index([tenantId, status])
+  @@index([userId, status])
+  @@index([tenantId])
+  @@index([userId])
+  @@index([role])
+  @@index([status])
+}
+
+model TenantInvite {
+  id       String       @id @default(cuid())
+  tenantId String
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  email             String
+  role              TenantRole   @default(STAFF)
+  position          String?
+  token             String       @unique
+  status            InviteStatus @default(PENDING)
+  invitedByMemberId String?      // TenantMember id of who sent the invite
+  expiresAt         DateTime
+  acceptedAt        DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([token])
+  @@index([status])
+}
+
+// ── Customers ─────────────────────────────────────────────────────────────────
+
+model TenantCustomer {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  // Optional link to platform User account
+  // null = guest customer (name/phone only, no account)
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  fullName String
+  email    String?
+  phone    String?
+  isGuest  Boolean @default(false)
+
+  // Denormalized CRM metrics — updated when orders complete
+  totalOrders Int     @default(0)
+  totalSpent  Decimal @default(0) @db.Decimal(12, 2)
+  lastOrderAt DateTime?
+
+  notes        String?
+  tags         String[]
+  dietaryNotes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders       Order[]
+  reservations Reservation[]
+  reviews      Review[]
+  receipts     Receipt[]
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([tenantId, email])
+  @@index([tenantId, phone])
+  @@index([totalOrders])
+  @@index([totalSpent])
+}
+
+// ── Categories ────────────────────────────────────────────────────────────────
+
+model Category {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name        String
+  slug        String
+  description String?
+  icon        String? // emoji or icon name e.g. "🍔" or "burger"
+
+  // Self-referential for subcategories e.g. Mains > Rice
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+  images   Image[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+  @@index([parentId])
+  @@index([tenantId, isActive])
+  @@index([tenantId, isActive, sortOrder])
+}
+
+// ── Products ──────────────────────────────────────────────────────────────────
+
+model Product {
+  id         String    @id @default(cuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  name        String
+  slug        String
+  description String?
+
+  // Pricing
+  price          Decimal  @db.Decimal(10, 2)
+  compareAtPrice Decimal? @db.Decimal(10, 2) // crossed-out price shown to customers
+  costPrice      Decimal? @db.Decimal(10, 2) // internal — for margin calculation
+
+  status      ProductStatus @default(ACTIVE)
+  isFeatured  Boolean       @default(false)
+  isAvailable Boolean       @default(true)
+  sortOrder   Int           @default(0)
+
+  // Food metadata
+  prepTime   Int? // minutes
+  calories   Int?
+  spiceLevel Int? // 0–5
+
+  // Dietary flags
+  isVegetarian Boolean @default(false)
+  isVegan      Boolean @default(false)
+  isGlutenFree Boolean @default(false)
+  isHalal      Boolean @default(false)
+  isKosher     Boolean @default(false)
+
+  allergens      String[]
+  availableFrom  String?  // "08:00"
+  availableUntil String?  // "22:00"
+  availableDays  String[] // ["MON","TUE","WED","THU","FRI"]
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  archivedAt DateTime? // set when status → ARCHIVED; cron hard-deletes after 90 days
+
+  variants    ProductVariant[]
+  ingredients ProductIngredient[]
+  orderItems  OrderItem[]
+  images      Image[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, status])
+  @@index([tenantId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([isFeatured])
+  @@index([tenantId, status, sortOrder])
+  @@index([archivedAt])
+}
+
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  name      String  // "Small" | "Large" | "Extra Spicy"
+  price     Decimal @db.Decimal(10, 2)
+  sku       String?
+  calories  Int?
+  prepTime  Int?
+
+  isActive  Boolean @default(true)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderItems OrderItem[]
+
+  @@index([productId])
+  @@index([isActive])
+}
+
+// ── Inventory ─────────────────────────────────────────────────────────────────
+
+model Supplier {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name          String
+  contactPerson String?
+  email         String?
+  phone         String?
+  address       String?
+  paymentTerms  String? // "Net 30" | "COD"
+  notes         String?
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ingredients Ingredient[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([isActive])
+}
+
+model Ingredient {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name         String
+  unit         StockUnit @default(UNIT)
+  currentStock Decimal   @default(0) @db.Decimal(10, 3)
+  minStock     Decimal   @default(0) @db.Decimal(10, 3) // alert threshold
+  costPerUnit  Decimal   @default(0) @db.Decimal(10, 4)
+
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products  ProductIngredient[]
+  movements StockMovement[]
+  images    Image[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([tenantId, isActive])
+  @@index([supplierId])
+  @@index([tenantId, currentStock]) // efficient low-stock queries
+}
+
+model ProductIngredient {
+  id           String     @id @default(cuid())
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  quantity     Decimal    @db.Decimal(10, 3) // how much of this ingredient per 1 unit of product
+
+  @@unique([productId, ingredientId])
+  @@index([productId])
+  @@index([ingredientId])
+}
+
+model StockMovement {
+  id           String            @id @default(cuid())
+  tenantId     String
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   Ingredient        @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  type      StockMovementType
+  quantity  Decimal           @db.Decimal(10, 3) // positive = stock in, negative = stock out
+  reason    String?
+  reference String?           // e.g. supplier invoice number
+
+  // If this movement was caused by an order
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  createdByMemberId String?  // TenantMember id — string only, no FK for simplicity
+  createdAt         DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([ingredientId])
+  @@index([type])
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+// ── Hospitality ───────────────────────────────────────────────────────────────
+
+model Table {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name      String      // "Table 1" | "VIP-01" | "Bar Stool 3"
+  section   String?     // "Outdoor" | "VIP" | "Bar"
+  capacity  Int
+  status    TableStatus @default(AVAILABLE)
+  qrCode    String?     // URL to the QR code image
+  sortOrder Int         @default(0)
+  isActive  Boolean     @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders       Order[]
+  reservations Reservation[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([status])
+  @@index([tenantId, status])
+}
+
+model Reservation {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  tableId String?
+  table   Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+
+  customerId String?
+  customer   TenantCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  // Guest info snapshot — stored even if customer record changes
+  guestName  String
+  guestEmail String?
+  guestPhone String?
+  guestCount Int
+
+  startsAt DateTime
+  endsAt   DateTime
+
+  status        ReservationStatus @default(PENDING)
+  notes         String?           // guest notes
+  internalNotes String?           // staff-only notes
+  cancelReason  String?
+  cancelledAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tableId])
+  @@index([customerId])
+  @@index([status])
+  @@index([startsAt])
+  @@index([tenantId, startsAt, status]) // conflict detection query
+}
+
+// ── Orders ────────────────────────────────────────────────────────────────────
+
+model Order {
+  id          String  @id @default(cuid())
+  tenantId    String
+  tenant      Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderNumber String  // "ORD-00042" — auto-generated from tenant.orderCounter
+
+  source OrderSource  // ONLINE or POS
+  type   OrderType    // DINE_IN | TAKEAWAY | PICKUP
+  status OrderStatus  @default(PENDING)
+
+  // ── Who is this order for / who created it ──
+  customerId        String?
+  customer          TenantCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  userId            String?         // platform User account if registered
+  user              User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdByMemberId String?         // set when POS staff creates the order
+  createdByMember   TenantMember?   @relation(fields: [createdByMemberId], references: [id], onDelete: SetNull)
+
+  // ── Customer snapshot — locked at order time ──
+  // Stored so order history stays accurate even if customer updates their profile
+  customerName  String?
+  customerEmail String?
+  customerPhone String?
+
+  // ── Financials ──
+  subtotal    Decimal @db.Decimal(10, 2)
+  tax         Decimal @default(0) @db.Decimal(10, 2)
+  discount    Decimal @default(0) @db.Decimal(10, 2)
+  tip         Decimal @default(0) @db.Decimal(10, 2)
+  total       Decimal @db.Decimal(10, 2)
+  currency    String  @default("NGN")
+
+  // ── Dine-in ──
+  tableId    String?
+  table      Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  guestCount Int?
+
+  // ── Fulfillment timestamps ──
+  scheduledAt    DateTime? // for PICKUP orders — when the customer will collect
+  estimatedReady DateTime?
+  confirmedAt    DateTime?
+  preparingAt    DateTime?
+  readyAt        DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+
+  cancelReason  String?
+  cancelledBy   String?   // userId of who cancelled
+  customerNotes String?
+  internalNotes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items      OrderItem[]
+  payments   Payment[]
+  receipt    Receipt?        // one receipt per order
+  review     Review?         // one review per order
+  stockMoves StockMovement[] // inventory deductions from this order
+
+  @@unique([tenantId, orderNumber])
+  @@index([tenantId])
+  @@index([customerId])
+  @@index([userId])
+  @@index([status])
+  @@index([type])
+  @@index([source])
+  @@index([tableId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status, createdAt])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  // ── Snapshot at order time — prices change, history stays accurate ──
+  productName String
+  variantName String?
+  unitPrice   Decimal @db.Decimal(10, 2)
+
+  quantity  Int
+  subtotal  Decimal         @db.Decimal(10, 2)
+  status    OrderItemStatus @default(PENDING)
+  notes     String?         // e.g. "no onions"
+  modifiers Json?           // e.g. [{ name: "Extra spicy", price: 200 }]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([status])
+  // Top-products analytics groups by this snapshot column (tenant.service getAnalytics)
+  @@index([productName])
+}
+
+// ── Payments ──────────────────────────────────────────────────────────────────
+
+model Payment {
+  id      String  @id @default(cuid())
+  orderId String
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  amount   Decimal       @db.Decimal(10, 2)
+  currency String        @default("NGN")
+  method   PaymentMethod
+  status   PaymentStatus @default(PENDING)
+
+  provider      String? // "paystack" | "cash" | "bank_transfer"
+  transactionId String? // provider's reference
+  providerData  Json?   // raw webhook payload — useful for disputes
+
+  refundedAmount Decimal @default(0) @db.Decimal(10, 2)
+  refundReason   String?
+
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+  @@index([transactionId])
+  @@index([provider, transactionId]) // webhook lookup
+}
+
+// ── Receipts ──────────────────────────────────────────────────────────────────
+// Generated automatically when an order is marked completed
+
+model Receipt {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId  String  @unique // one receipt per order
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  customerId String?
+  customer   TenantCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  receiptNumber String        // "REC-00042" — from tenant.receiptCounter
+  status        ReceiptStatus @default(DRAFT)
+
+  // ── Customer snapshot ──
+  customerName    String
+  customerEmail   String?
+  customerPhone   String?
+  customerAddress String?
+
+  // ── Financials ──
+  subtotal   Decimal @db.Decimal(10, 2)
+  tax        Decimal @default(0) @db.Decimal(10, 2)
+  discount   Decimal @default(0) @db.Decimal(10, 2)
+  total      Decimal @db.Decimal(10, 2)
+  amountPaid Decimal @default(0) @db.Decimal(10, 2)
+  currency   String  @default("NGN")
+
+  issuedAt  DateTime  @default(now())
+  paidAt    DateTime?
+  notes     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items ReceiptItem[]
+
+  @@unique([tenantId, receiptNumber])
+  @@index([tenantId])
+  @@index([customerId])
+  @@index([status])
+}
+
+model ReceiptItem {
+  id        String  @id @default(cuid())
+  receiptId String
+  receipt   Receipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  description String
+  quantity    Decimal @db.Decimal(10, 2)
+  unitPrice   Decimal @db.Decimal(10, 2)
+  total       Decimal @db.Decimal(10, 2)
+  sortOrder   Int     @default(0)
+
+  @@index([receiptId])
+}
+
+// ── Reviews ───────────────────────────────────────────────────────────────────
+
+model Review {
+  id       String  @id @default(cuid())
+  orderId  String  @unique // one review per order
+  order    Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  customerId String?
+  customer   TenantCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  userId     String?         // null for guest reviewers
+  user       User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  // Ratings — all 1-5
+  rating         Int  // overall
+  foodRating     Int?
+  serviceRating  Int?
+  ambienceRating Int?
+
+  comment String?
+
+  // Tenant reply
+  reply             String?
+  repliedAt         DateTime?
+  repliedByMemberId String?  // TenantMember id — string only, no FK for MVP
+
+  isVisible   Boolean @default(true)
+  reportCount Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  images Image[]
+
+  @@index([tenantId])
+  @@index([customerId])
+  @@index([userId])
+  @@index([rating])
+  @@index([tenantId, isVisible])
+  @@index([tenantId, createdAt])
+}
+
+// ── Tenant Messages (customer → restaurant inbox) ─────────────────────────────
+// Public, no auth. Customer fills name/email/message on place detail page.
+// Tenant reads from their business dashboard inbox.
+
+model TenantMessage {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  senderName  String
+  senderEmail String
+  senderPhone String?
+  subject     String?
+  message     String
+
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, isRead])
+  @@index([tenantId, createdAt])
+}
+
+// ── Tenant Expenses ───────────────────────────────────────────────────────────
+// The tenant's own operating costs — rent, utilities, ingredient purchases etc.
+
+model TenantExpense {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  category    TenantExpenseCategory
+  amount      Decimal               @db.Decimal(10, 2)
+  currency    String                @default("NGN")
+  description String?
+  vendor      String?
+  reference   String?               // receipt or invoice number
+
+  date DateTime @db.Date
+
+  // Stored as strings for MVP — no FK relation until approval workflow is built
+  recordedByMemberId String?
+  approvedByMemberId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([category])
+  @@index([date])
+  @@index([tenantId, date])
+  @@index([tenantId, category])
+}
+
+// ── Shifts ────────────────────────────────────────────────────────────────────
+
+model Shift {
+  id       String       @id @default(cuid())
+  tenantId String
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  memberId String
+  member   TenantMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  scheduledStart DateTime
+  scheduledEnd   DateTime
+
+  clockedInAt  DateTime?
+  clockedOutAt DateTime?
+
+  breakMinutes Int         @default(0)
+  status       ShiftStatus @default(SCHEDULED)
+  notes        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([memberId])
+  @@index([status])
+  @@index([scheduledStart])
+  @@index([tenantId, scheduledStart])
+}

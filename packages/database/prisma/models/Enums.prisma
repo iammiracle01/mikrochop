@@ -1,0 +1,354 @@
+// ============================================================================
+// AUTH & IDENTITY
+// ============================================================================
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum PlatformRole {
+  USER  // tenant owners, customers
+  ADMIN // MikroChop internal team only
+}
+
+enum AdminRole {
+  SUPER_ADMIN // full access
+  SUPPORT     // tenants, tickets, inquiries
+  FINANCE     // subscriptions, billing, expenses
+  CONTENT     // announcements, marketing
+}
+
+enum AdminInviteStatus {
+  PENDING  // email sent, not yet accepted
+  ACCEPTED // team member signed up
+  EXPIRED  // link expired
+  REVOKED  // manually cancelled
+}
+
+// ============================================================================
+// TENANT — CORE
+// ============================================================================
+
+enum TenantStatus {
+  PENDING_SETUP // just signed up, not configured yet
+  ACTIVE        // live and operating
+  INACTIVE      // owner deactivated
+  SUSPENDED     // platform suspended them
+}
+
+enum BusinessType {
+  RESTAURANT
+  CAFE
+  BAKERY
+  BAR
+  FOOD_TRUCK
+  CLOUD_KITCHEN
+  CATERING
+  OTHER
+}
+
+// ============================================================================
+// TENANT — TEAM
+// ============================================================================
+
+enum TenantRole {
+  OWNER
+  ADMIN
+  MANAGER
+  CASHIER
+  KITCHEN
+  STAFF
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+// ============================================================================
+// CATALOG
+// ============================================================================
+
+enum ProductStatus {
+  ACTIVE
+  OUT_OF_STOCK
+  SEASONAL
+  ARCHIVED
+}
+
+enum StockUnit {
+  KG
+  G
+  L
+  ML
+  UNIT
+  DOZEN
+  BUNCH
+  SLICE
+  PORTION
+}
+
+// ============================================================================
+// INVENTORY
+// ============================================================================
+
+enum StockMovementType {
+  RESTOCK
+  ORDER_CONSUMPTION
+  MANUAL_ADJUSTMENT
+  WASTE
+  RETURN
+}
+
+// ============================================================================
+// COMMERCE — ORDERS
+// ============================================================================
+
+enum OrderSource {
+  ONLINE
+  POS
+}
+
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum OrderItemStatus {
+  PENDING
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+// ============================================================================
+// COMMERCE — PAYMENTS
+// ============================================================================
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  ONLINE
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+// ============================================================================
+// COMMERCE — RECEIPTS
+// ============================================================================
+
+enum ReceiptStatus {
+  DRAFT
+  ISSUED
+  PAID
+  CANCELLED
+  REFUNDED
+}
+
+// ============================================================================
+// HOSPITALITY
+// ============================================================================
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  OUT_OF_SERVICE
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  SEATED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+// ============================================================================
+// OPERATIONS — SHIFTS
+// ============================================================================
+
+enum ShiftStatus {
+  SCHEDULED
+  CLOCKED_IN
+  CLOCKED_OUT
+  ABSENT
+  CANCELLED
+}
+
+// ============================================================================
+// OPERATIONS — TENANT EXPENSES
+// ============================================================================
+
+enum TenantExpenseCategory {
+  INGREDIENTS
+  UTILITIES
+  RENT
+  SALARIES
+  EQUIPMENT
+  MARKETING
+  MAINTENANCE
+  TRANSPORT
+  LICENSES
+  OTHER
+}
+
+// ============================================================================
+// PLATFORM — SUBSCRIPTIONS
+// ============================================================================
+
+// ============================================================================
+// PLATFORM — INQUIRIES
+// ============================================================================
+
+enum InquiryType {
+  CONTACT
+  DEMO_REQUEST
+  SUPPORT
+  FEEDBACK
+  BUG_REPORT
+}
+
+enum InquiryStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+// ============================================================================
+// PLATFORM — SUPPORT TICKETS
+// ============================================================================
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum SupportPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+// ============================================================================
+// PLATFORM — ANNOUNCEMENTS
+// ============================================================================
+
+enum AnnouncementStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  ARCHIVED
+}
+
+enum AnnouncementTarget {
+  ALL
+}
+
+// ============================================================================
+// PLATFORM — AUDIT
+// ============================================================================
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  INVITE
+  SUSPEND
+  REACTIVATE
+  APPROVE
+  REJECT
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+enum NotificationType {
+  // Admin team notifications
+  NEW_TENANT
+  TENANT_SUSPENDED
+  NEW_TICKET
+  TICKET_REPLIED
+  NEW_INQUIRY
+  PAYMENT_FAILED
+  // Tenant user notifications
+  ORDER
+  REVIEW
+  RESERVATION
+  LOW_STOCK
+  SUBSCRIPTION
+  SYSTEM
+}
+
+// ============================================================================
+// IMAGES
+// ============================================================================
+
+enum ImagePurpose {
+  AVATAR  // user profile picture
+  LOGO    // tenant brand logo
+  COVER   // tenant storefront banner
+  MAIN    // primary product image
+  GALLERY // additional product/review images
+  ICON    // category icon
+}
+
+// ============================================================================
+// USER PREFERENCES — favorites, payment methods
+// ============================================================================
+
+enum FavoriteType {
+  PLACE // saved tenant — tenantId is set
+  DISH  // saved product — productId is set
+}
+
+enum PaymentMethodType {
+  CARD         // Visa / Mastercard / Verve
+  BANK         // saved virtual account / bank
+  WALLET       // Mikrochop wallet / Opay
+  MOBILE_MONEY // MTN MoMo / Airtel Money
+}

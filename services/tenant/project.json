@@ -1,0 +1,25 @@
+{
+  "name": "tenant",
+  "root": "services/tenant",
+  "sourceRoot": "services/tenant/src",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/services/tenant",
+        "main": "services/tenant/src/main.ts",
+        "tsConfig": "services/tenant/tsconfig.app.json"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm start:dev",
+        "cwd": "services/tenant"
+      }
+    }
+  },
+  "tags": ["type:app", "scope:tenant"]
+}
